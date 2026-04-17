@@ -1,5 +1,4 @@
 import asyncio
-from ftplib import print_line
 
 from bleak import BleakClient, BleakScanner
 from pynput.keyboard import Controller, Key
@@ -15,9 +14,10 @@ keyboard = Controller()
 # Format: {'u': False, 'i': False, ...}
 key_states = {}
 modifier = None
-
+shift_modifier = False
 def handle_rx(characteristic, data: bytearray):
     global modifier
+    global shift_modifier
     if len(data) < 4:
         return
 
@@ -29,43 +29,37 @@ def handle_rx(characteristic, data: bytearray):
         move = moves[move_val]
 
         #Your specific key mapping
-        # key_map = {
-        #     "U": 'd', "U'": 'a',
-        #     "D": 'q', "D'": 'e',  # Changed D' to 's' so it doesn't conflict with R'
-        #     "R": 'w', "R'": 's',
-        #     "L": Key.shift, "L'": Key.space,
-        #     "F": 'l', "F'": 'o',
-        #     "B": 't', "B'": 'r'
-        # }
+
         key_map_unmodified = {
-            #"U": '/', "U'": '/',
-            "D": 'a', "D'": 'b',  # Changed D' to 's' so it doesn't conflict with R'
-            "R": 'c', "R'": 'd',
-            "L": 'e', "L'": 'f',
-            "F": 'g', "F'": 'h',
-            "B": 'i', "B'": 'j'
+            "R": Key.space, "R'": 'e',
+            "D": 't', "D'": 'a',
+            "L'": 'o', "L": 'i',
+            "F": 'p', "F'": 'y',
+            "B'": 'l', "B": Key.caps_lock  # B is shift Modifier
         }
+
         key_map_u = {
-            "U": 'k', "U'": 'l',
-            "D": 'm', "D'": 'n',  # Changed D' to 's' so it doesn't conflict with R'
-            "R": 'o', "R'": 'p',
-            "L": 'q', "L'": 'r',
-            "F": 's', "F'": 't',
-            "B": 'u', "B'": 'v'
+            "U": Key.backspace, "U'": 's',
+            "R": 'r', "R'": 'h',
+            "D": 'm', "D'": 'd',
+            "L'": 'c', "L": 'u',
+            "F": '-', "F'": 'w',
+            "B": '?', "B'": "k"
         }
+
         key_map_u_prime = {
-            "U": 'w', "U'": 'x',
-            "D": 'y', "D'": 'z',  # Changed D' to 's' so it doesn't conflict with R'
-            "R": Key.space, "R'": Key.backspace,
-            "L": Key.enter, "L'": Key.caps_lock,
-            "F": '.', "F'": '.',
-            "B": '.', "B'": '.'
+            "U'": 'n', "U": Key.enter,
+            "R": 'f', "R'": 'g',
+            "D": 'b', "D'": 'j',
+            "L'": 'q', "L": 'z',
+            "F": '.', "F'": ',',
+            "B": 'v', "B'": 'x'  # v and x moved to the least ergonomic layer
         }
         if modifier is None:
             if move in key_map_unmodified:
-                if modifier == None:
-                    target_key = key_map_unmodified[move]
-                    modifier = None
+                target_key = key_map_unmodified[move]
+                if move == "B":
+                    shift_modifier = not shift_modifier
             else:
                 modifier = move
         elif modifier == "U":
@@ -78,23 +72,10 @@ def handle_rx(characteristic, data: bytearray):
         if modifier is None:
             keyboard.press(target_key)
             keyboard.release(target_key)
-
-            # # Initialize state if not already in dictionary
-            # if target_key not in key_states:
-            #     key_states[target_key] = False
-            #
-            # # --- TOGGLE LOGIC ---
-            # if not key_states[target_key]:
-            #     # If key is UP, press it DOWN
-            #     print(f"Cube Move: {move} -> [HOLDING {target_key}]")
-            #     keyboard.press(target_key)
-            #     key_states[target_key] = True
-            # else:
-            #     # If key is DOWN, RELEASE it
-            #     print(f"Cube Move: {move} -> [RELEASING {target_key}]")
-            #     keyboard.release(target_key)
-            #     key_states[target_key] = False
-
+            if shift_modifier and move != "B":
+                keyboard.press(Key.caps_lock)
+                keyboard.release(Key.caps_lock)
+                shift_modifier = False
 
 async def main():
     print(f"Connecting to cube at {CUBE_NAME}...")
@@ -109,7 +90,7 @@ async def main():
     async with BleakClient(device) as client:
         print(f"Connected to {device.name}!")
         await client.start_notify(TX_CHAR_UUID, handle_rx)
-        print("Bridge is ACTIVE (Toggle Mode). Press Ctrl+C to stop.")
+        print("Bridge is ACTIVE. Press Ctrl+C to stop.")
 
         while True:
             await asyncio.sleep(1)
