@@ -1,12 +1,16 @@
 import asyncio
 from bleak import BleakClient, BleakScanner
 from Crypto.Cipher import AES
+from pynput.keyboard import Controller, Key
 
 #FROM gan-cube-definition.ts
 GAN_GEN2_SERVICE = "00000010-0000-fff7-fff6-fff5fff4fff0";
 GAN_GEN2_STATE_CHARACTERISTIC = "0000fff6-0000-1000-8000-00805f9b34fb"
 GAN_GEN2_COMMAND_CHARACTERISTIC = "0000fff6-0000-1000-8000-00805f9b34fb"
 
+keyboard = Controller()
+modifier = None
+shift_modifier = False
 
 
 BASE_KEY = [
@@ -87,10 +91,14 @@ def decode_move(packet):
 def make_handler(key, iv):
 
     global move_counter
+    global modifier
+    global shift_modifier
 
     def handler(_, data):
 
         global move_counter
+        global modifier
+        global shift_modifier
 
         dec = decrypt_gen2(bytes(data), key, iv)
 
@@ -105,11 +113,78 @@ def make_handler(key, iv):
 
         #print()
         #print("-" * 60)
-        print(f"MOVE #{move_counter:3}", " => ", move)
+        #print(f"MOVE #{move_counter:3}", " => ", move)
         #print("-" * 60)
         #print("RAW :", dec.hex())
         #print("SERIAL:", serial)
         #print("MOVE :", move)
+
+        key_map_unmodified = {
+            "R": Key.backspace, "R'": 'e',
+            "D": 't', "D'": 'a',
+            "L'": 'o', "L": 'i',
+            "F": 'p', "F'": 'y',
+            "B'": 'l', "B": Key.caps_lock
+        }
+
+        key_map_u = {
+            "U": Key.space, "U'": 's',
+            "R": 'r', "R'": 'h',
+            "D": 'm', "D'": 'd',
+            "L'": 'c', "L": 'u',
+            "F": '\'', "F'": 'w',
+            "B": '?', "B'": "k"
+        }
+
+        key_map_u_prime = {
+            "U'": 'n', "U": Key.enter,
+            "R": 'f', "R'": 'g',
+            "D": 'b', "D'": 'j',
+            "L'": 'v', "L": 'z',
+            "F": '.', "F'": ',',
+            "B": 'x', "B'": 'q'
+        }
+
+        key_map_number_modifier = {
+            "R": '1', "R'": '2',
+            "D": '3', "D'": '4',
+            "L'": '5', "L": '6',
+            "F": '7', "F'": '8',
+            "B'": '9', "B": '0'
+        }
+
+        if modifier == "N":
+            if move in key_map_number_modifier:
+                target_key = key_map_number_modifier[move]
+                modifier = None
+        elif modifier is None:
+            if move in key_map_unmodified:
+                target_key = key_map_unmodified[move]
+                if move == "B":
+                    if shift_modifier:
+                        if modifier == "N":
+                            modifier = None
+                            shift_modifier = True
+                        elif modifier is None:
+                            modifier = "N"
+                            shift_modifier = False
+                    shift_modifier = not shift_modifier
+            else:
+                modifier = move
+        elif modifier == "U":
+            modifier = None
+            target_key = key_map_u[move]
+
+        elif modifier == "U'":
+            target_key = key_map_u_prime[move]
+            modifier = None
+        if modifier is None:
+            keyboard.press(target_key)
+            keyboard.release(target_key)
+            if shift_modifier and move != "B":
+                keyboard.press(Key.caps_lock)
+                keyboard.release(Key.caps_lock)
+                shift_modifier = False
 
     return handler
 
